@@ -1,0 +1,35 @@
+name: PR candidate tests
+on:
+  push:
+    branches: [kirat-pr-checks]
+
+permissions: {}
+
+jobs:
+  test:
+    if: github.repository == 'kirat-codes/scancode-toolkit' && github.actor == 'kirat-codes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: [5680]
+    name: Test PR ${{ matrix.pr }}
+    steps:
+      - name: Fetch the pinned test request and source
+        env:
+          PR_NUMBER: ${{ matrix.pr }}
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:test.sh" > "$RUNNER_TEMP/test.sh"
+          target=$(git show "$GITHUB_SHA:targets/$PR_NUMBER")
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]]
+          git fetch -q --depth=1 origin "$target"
+          git checkout -q --detach "$target"
+          test "$(git rev-parse HEAD)" = "$target"
+          echo "Test PR $PR_NUMBER at $target" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run regression tests
+        run: bash -euo pipefail "$RUNNER_TEMP/test.sh" "${{ matrix.pr }}"
